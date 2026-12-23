@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HexWeave Live — Twinkly Matrix 480 preview</title>
+    <script>
+      (() => {
+        let saved = null;
+        try {
+          saved = localStorage.getItem("hexweave-theme");
+        } catch {
+          // Storage can be blocked; fall back to the system preference.
+        }
+        let prefersLight = false;
+        try {
+          prefersLight = matchMedia("(prefers-color-scheme: light)").matches;
+        } catch {
+          // Keep dark as the default when matchMedia is unavailable.
+        }
+        document.documentElement.dataset.theme =
+          saved === "light" || saved === "dark" ? saved : prefersLight ? "light" : "dark";
+      })();
+    </script>
+    <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+    <link rel="apple-touch-icon" href="/logo-192.png" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body class="live-page">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <img class="brand-logo" src="/logo-192.png" alt="" width="48" height="48" />
+        <div class="brand-copy">
+          <h1>HexWeave <span class="live-title-suffix">Live</span></h1>
+          <p class="tagline">Read-only preview of AI / MCP edits</p>
+        </div>
+      </div>
+      <div class="live-status-wrap">
+        <span id="live-dot" class="live-dot" aria-hidden="true"></span>
+        <p id="live-status" class="topbar-status" role="status" aria-live="polite" title="Waiting for AI activity…">
+          Waiting for AI activity…
+        </p>
+      </div>
+      <div class="topbar-actions">
+        <button
+          id="apply-to-editor"
+          type="button"
+          disabled
+          title="Send this animation to an open HexWeave editor tab (Undo there restores your previous work)"
+        >
+          Apply to editor
+        </button>
+      </div>
+    </header>
+
+    <main class="live-layout">
+      <noscript>
+        <p class="live-error">Live preview needs JavaScript enabled.</p>
+      </noscript>
+      <p id="live-error" class="live-error" role="alert" hidden></p>
+      <section class="card live-card">
+        <div class="live-stage-wrap">
+          <canvas id="live-canvas" width="900" height="900"></canvas>
+        </div>
+        <div class="live-bar">
+          <div class="buttons playback">
+            <button id="live-play" class="icon-button play-button" type="button" aria-label="Pause" title="Pause" disabled>
+              <svg class="icon icon-play" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M8 5v14l11-7Z" fill="currentColor" stroke="none" />
+              </svg>
+              <svg class="icon icon-pause" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M8 5h3v14H8zM13 5h3v14h-3z" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+            <button id="live-prev" class="icon-button" type="button" aria-label="Previous frame" title="Previous frame" disabled>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="m15 5-7 7 7 7" />
+              </svg>
+            </button>
+            <button id="live-next" class="icon-button" type="button" aria-label="Next frame" title="Next frame" disabled>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="m9 5 7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+          <p id="live-frame-label" class="muted">No frames yet</p>
+          <p id="live-meta" class="muted small"></p>
+        </div>
+        <div id="live-strip" class="frame-strip" role="group" aria-label="Frame strip"></div>
+      </section>
+    </main>
+
+    <script>
+      (() => {
+        const status = document.getElementById("live-status");
+        const dot = document.getElementById("live-dot");
+        const errorBox = document.getElementById("live-error");
+        if (status) {
+          status.textContent = "Loading live preview…";
+          status.title = "Loading live preview…";
+        }
+        const showError = (message) => {
+          const text = String(message || "Unknown error");
+          if (errorBox) {
+            errorBox.hidden = false;
+            errorBox.textContent = `Live preview error: ${text}`;
+          }
+          if (status) status.textContent = "Live preview error";
+          if (dot) dot.className = "live-dot is-error";
+        };
+        window.__hexweaveLiveError = showError;
+        window.addEventListener(
+          "error",
+          (event) => {
+            const target = event.target;
+            if (target && target.tagName === "SCRIPT") {
+              showError(`Could not load ${target.src || "script"}`);
+            } else {
+              const where = event.filename ? ` (${event.filename}:${event.lineno})` : "";
+              showError(`${event.message || "Script error"}${where}`);
+            }
+          },
+          true,
+        );
+        window.addEventListener("unhandledrejection", (event) => {
+          const reason = event.reason;
+          showError(reason && reason.message ? reason.message : String(reason));
+        });
+      })();
+    </script>
+    <script
+      type="module"
+      src="/src/live.js"
+      onerror="window.__hexweaveLiveError && window.__hexweaveLiveError('Could not load /src/live.js')"
+    ></script>
+  </body>
+</html>

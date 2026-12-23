@@ -1,0 +1,6 @@
+.DS_Store
+node_modules/
+hexweave-output/
+controller-geometry.json
+.opencode/
+*.log

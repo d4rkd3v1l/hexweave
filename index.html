@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HexWeave — Unofficial Twinkly Matrix 480 animation studio</title>
+    <script>
+      (() => {
+        let saved = null;
+        try {
+          saved = localStorage.getItem("hexweave-theme");
+        } catch {
+          // Storage can be blocked; fall back to the system preference.
+        }
+        let prefersLight = false;
+        try {
+          prefersLight = matchMedia("(prefers-color-scheme: light)").matches;
+        } catch {
+          // Keep dark as the default when matchMedia is unavailable.
+        }
+        document.documentElement.dataset.theme =
+          saved === "light" || saved === "dark" ? saved : prefersLight ? "light" : "dark";
+      })();
+    </script>
+    <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+    <link rel="apple-touch-icon" href="/logo-192.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <svg class="icon-sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 6 6v1" /></symbol>
+      <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5" /><path d="M20 9H10a6 6 0 0 0-6 6v1" /></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7Z" fill="currentColor" stroke="none" /></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5h3v14H8zM13 5h3v14h-3z" fill="currentColor" stroke="none" /></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></symbol>
+      <symbol id="i-paste" viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="16" rx="2" /><path d="M9 5V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1M9 11h6M9 15h6" /></symbol>
+      <symbol id="i-add" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M12 9v6M9 12h6" /></symbol>
+      <symbol id="i-duplicate" viewBox="0 0 24 24"><rect x="4" y="4" width="12" height="12" rx="2" /><path d="M8 20h10a2 2 0 0 0 2-2V8M10 11h4M12 9v4" /></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" /></symbol>
+      <symbol id="i-clear-frame" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m9 9 6 6M15 9l-6 6" /></symbol>
+      <symbol id="i-clear-all" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2" /><path d="M4 16V6a2 2 0 0 1 2-2h10" /><path d="m11 11 7 7m0-7-7 7" /></symbol>
+      <symbol id="i-paint" viewBox="0 0 24 24"><path d="M4 20l4-1L19 8a2.8 2.8 0 0 0-4-4L4 15Z" /><path d="m13.5 6.5 4 4" /></symbol>
+      <symbol id="i-erase" viewBox="0 0 24 24"><path d="M5 15 15 5a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L10 18H6Z" /><path d="M9 20h11" /></symbol>
+      <symbol id="i-line" viewBox="0 0 24 24"><path d="M6 18 18 6" /><rect x="3" y="16" width="4" height="4" rx="1" /><rect x="17" y="4" width="4" height="4" rx="1" /></symbol>
+      <symbol id="i-box" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" /></symbol>
+      <symbol id="i-fill" viewBox="0 0 24 24"><path d="m12 3 7 7-8 8a2 2 0 0 1-3 0l-5-5a2 2 0 0 1 0-3Z" /><path d="m5 12 8 8" /><path d="M19 15c0 1.5 1 2 1 3a1 1 0 0 1-2 0c0-1 1-1.5 1-3Z" /></symbol>
+      <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6" /></symbol>
+      <symbol id="i-fill-all" viewBox="0 0 24 24"><circle cx="5" cy="5" r="2.2" fill="currentColor" stroke="none" /><circle cx="12" cy="5" r="2.2" fill="currentColor" stroke="none" /><circle cx="19" cy="5" r="2.2" fill="currentColor" stroke="none" /><circle cx="5" cy="12" r="2.2" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="2.2" fill="currentColor" stroke="none" /><circle cx="5" cy="19" r="2.2" fill="currentColor" stroke="none" /><circle cx="12" cy="19" r="2.2" fill="currentColor" stroke="none" /><circle cx="19" cy="19" r="2.2" fill="currentColor" stroke="none" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+      <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8" /><path d="M4 4v4h4" /></symbol>
+      <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5" /><path d="M8.2 8.2a5.4 5.4 0 0 0 0 7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.4 5.4a9.3 9.3 0 0 0 0 13.2M18.6 5.4a9.3 9.3 0 0 1 0 13.2" /></symbol>
+    </svg>
+
+    <header class="topbar">
+      <div class="topbar-brand">
+        <img class="brand-logo" src="/logo-192.png" alt="" width="48" height="48" />
+        <div class="brand-copy">
+          <h1>HexWeave</h1>
+          <p class="tagline">Unofficial Twinkly Matrix 480 animation studio.</p>
+        </div>
+      </div>
+      <div class="topbar-file" role="group" aria-label="Project file">
+        <label class="file-button" title="Open project JSON (Ctrl/Cmd+O)">
+          <span>Open</span>
+          <input id="animation-file" type="file" accept="application/json,.json" />
+        </label>
+        <button id="export-json" type="button" title="Save project JSON (Ctrl/Cmd+S)">Save</button>
+      </div>
+      <p id="status" class="topbar-status" role="status" aria-live="polite" title="Ready.">Ready.</p>
+      <div class="topbar-actions">
+        <a id="live-link" class="icon-button live-link" href="/live" target="_blank" rel="noopener" aria-label="Open live preview" title="Open live preview (AI / MCP) in a new tab">
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-live" /></svg>
+        </a>
+        <button id="undo" class="icon-button" type="button" disabled aria-label="Undo" title="Undo (Ctrl/Cmd+Z)">
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-undo" /></svg>
+        </button>
+        <button id="redo" class="icon-button" type="button" disabled aria-label="Redo" title="Redo (Ctrl/Cmd+Shift+Z)">
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-redo" /></svg>
+        </button>
+        <button id="theme-toggle" class="icon-button theme-toggle" type="button" aria-pressed="false" aria-label="Switch to dark mode" title="Switch to dark mode">
+          <svg class="icon icon-sun" aria-hidden="true" focusable="false"><use href="#i-sun" /></svg>
+          <svg class="icon icon-moon" aria-hidden="true" focusable="false"><use href="#i-moon" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="layout" class="layout">
+      <section class="card widget" data-widget="preview">
+        <details open>
+          <summary class="widget-header">
+            <h2>Preview</h2>
+            <span
+              class="widget-drag"
+              draggable="true"
+              tabindex="0"
+              role="button"
+              aria-label="Move Preview"
+              title="Drag to move · ↑↓ reorder · ←→ change column"
+              >⠿</span
+            >
+          </summary>
+          <div class="widget-body">
+            <div class="preview-stage">
+              <canvas id="preview" width="900" height="900"></canvas>
+            </div>
+            <div class="preview-controls">
+              <label class="field">
+                <span>LED size</span>
+                <input id="led-size" type="range" min="0.4" max="2" step="0.1" value="1" />
+              </label>
+              <label class="field">
+                <span>Preview brightness</span>
+                <input id="brightness" type="range" min="0.1" max="1.5" step="0.05" value="1" />
+              </label>
+              <label class="check">
+                <input id="glow" type="checkbox" />
+                <span>Glow</span>
+              </label>
+              <p class="muted small lit-count">
+                <span id="lit">0</span> of <span id="count">480</span> LEDs lit
+              </p>
+            </div>
+            <div class="selection-bar">
+              <div class="selection-info">
+                <p id="selection" class="selection">No LED selected</p>
+                <p id="selection-meta" class="muted">Click an LED in the preview.</p>
+              </div>
+              <label class="field selection-index">
+                <span>Hardware index</span>
+                <input id="led-index" type="number" min="0" step="1" />
+              </label>
+            </div>
+          </div>
+        </details>
+        <button
+          class="widget-resize"
+          type="button"
+          title="Drag to resize height · double-click to reset"
+          aria-label="Resize height of Preview"
+        ></button>
+      </section>
+
+      <section class="card widget" data-widget="animation">
+        <details open>
+          <summary class="widget-header">
+            <h2>Animation</h2>
+            <span
+              class="widget-drag"
+              draggable="true"
+              tabindex="0"
+              role="button"
+              aria-label="Move Animation"
+              title="Drag to move · ↑↓ reorder · ←→ change column"
+              >⠿</span
+            >
+          </summary>
+          <div class="widget-body">
+            <h2 class="subhead">Timeline</h2>
+            <div class="timeline-controls">
+              <label class="field">
+                <span>FPS</span>
+                <input id="fps" type="number" min="0.5" max="30" step="0.01" value="10" />
+              </label>
+              <div class="buttons playback">
+                <button id="play" class="icon-button play-button" type="button" aria-label="Play" title="Play">
+                  <svg class="icon icon-play" aria-hidden="true" focusable="false"><use href="#i-play" /></svg>
+                  <svg class="icon icon-pause" aria-hidden="true" focusable="false"><use href="#i-pause" /></svg>
+                </button>
+                <button id="prev-frame" class="icon-button" type="button" aria-label="Previous frame" title="Previous frame">
+                  <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-prev" /></svg>
+                </button>
+                <button id="next-frame" class="icon-button" type="button" aria-label="Next frame" title="Next frame">
+                  <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-next" /></svg>
+                </button>
+              </div>
+            </div>
+            <p class="muted small">
+              Frames play one after another at the chosen FPS and loop.
+            </p>
+            <input id="frame-slider" class="slider" type="range" min="0" max="0" value="0" />
+            <p id="frame-label" class="muted">Frame 1 / 1 · 0.10 s</p>
+            <div id="frame-strip" class="frame-strip" role="group" aria-label="Frame strip"></div>
+  
+            <div class="divider"></div>
+  
+            <h2 class="subhead">Frames</h2>
+            <div class="buttons">
+              <button id="copy-frame" class="icon-button" type="button" aria-label="Copy frame" title="Copy frame">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-copy" /></svg>
+              </button>
+              <button id="paste-frame" class="icon-button" type="button" aria-label="Paste frame" title="Paste frame">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-paste" /></svg>
+              </button>
+              <button id="add-frame" class="icon-button" type="button" aria-label="Add blank frame" title="Add blank frame">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-add" /></svg>
+              </button>
+              <button id="duplicate-frame" class="icon-button" type="button" aria-label="Duplicate frame" title="Duplicate frame">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-duplicate" /></svg>
+              </button>
+              <button id="delete-frame" class="icon-button" type="button" aria-label="Delete frame" title="Delete frame">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-trash" /></svg>
+              </button>
+              <button id="clear-frames" class="icon-button" type="button" aria-label="Clear all frames" title="Clear all frames" disabled>
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-clear-all" /></svg>
+              </button>
+            </div>
+            <p class="muted small">
+              Frame actions edit the current frame at the timeline position; the whole
+              animation is simply these frames in order. Undo/Redo (Ctrl/Cmd+Z) covers
+              drawing and frame edits; opening or importing a file starts fresh.
+            </p>
+          </div>
+        </details>
+        <button
+          class="widget-resize"
+          type="button"
+          title="Drag to resize height · double-click to reset"
+          aria-label="Resize height of Animation"
+        ></button>
+      </section>
+
+      <section class="card widget" data-widget="drawing">
+        <details open>
+          <summary class="widget-header">
+            <h2>Drawing</h2>
+            <span
+              class="widget-drag"
+              draggable="true"
+              tabindex="0"
+              role="button"
+              aria-label="Move Drawing"
+              title="Drag to move · ↑↓ reorder · ←→ change column"
+              >⠿</span
+            >
+          </summary>
+          <div class="widget-body">
+            <div id="tool-buttons" class="tool-buttons" role="group" aria-label="Drawing tool">
+              <button type="button" class="tool-button icon-button" data-tool="paint" aria-pressed="true" aria-label="Paint" title="Paint">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-paint" /></svg>
+              </button>
+              <button type="button" class="tool-button icon-button" data-tool="erase" aria-pressed="false" aria-label="Erase" title="Erase">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-erase" /></svg>
+              </button>
+              <button type="button" class="tool-button icon-button" data-tool="line" aria-pressed="false" aria-label="Line" title="Line">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-line" /></svg>
+              </button>
+              <button type="button" class="tool-button icon-button" data-tool="box" aria-pressed="false" aria-label="Box" title="Box">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-box" /></svg>
+              </button>
+              <button type="button" class="tool-button icon-button" data-tool="fill" aria-pressed="false" aria-label="Fill connected area" title="Fill connected area">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-fill" /></svg>
+              </button>
+              <button type="button" class="tool-button icon-button" data-tool="text" aria-pressed="false" aria-label="Text" title="Text">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-text" /></svg>
+              </button>
+            </div>
+            <div id="text-panel" class="text-panel" hidden>
+              <label class="field">
+                <span>Text</span>
+                <input id="text-content" type="text" value="HEXWEAVE" maxlength="40" />
+              </label>
+              <div class="field-row">
+                <label class="field">
+                  <span>Font</span>
+                  <select id="text-font"></select>
+                </label>
+                <label class="field">
+                  <span>Height (LED rows)</span>
+                  <input id="text-height" type="number" min="5" max="20" step="1" value="7" />
+                </label>
+                <label class="check text-bold">
+                  <input id="text-bold" type="checkbox" />
+                  <span>Bold</span>
+                </label>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span>Direction</span>
+                  <select id="text-direction">
+                    <option value="left">Right to left</option>
+                    <option value="right">Left to right</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Speed (cells/frame)</span>
+                  <input id="text-speed" type="number" min="1" max="5" step="1" value="2" />
+                </label>
+              </div>
+              <div class="buttons">
+                <button id="generate-text-scroll" type="button">Add scrolling text frames</button>
+              </div>
+              <p class="muted small">
+                Height is in LED rows (5–20). Auto picks Mini for 5–6 rows and Classic
+                for 7+. Click an LED in the preview to stamp the text starting there.
+                Scrolling text uses the current paint color and appends editable
+                frames.
+              </p>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>Paint color</span>
+                <input id="color" type="color" value="#ff3b30" />
+              </label>
+            </div>
+            <div id="color-palette" class="palette" role="group" aria-label="Color palette"></div>
+            <div class="buttons palette-actions">
+              <button id="add-palette-color" class="icon-button" type="button" aria-label="Add current color to palette" title="Add current color to palette">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus" /></svg>
+              </button>
+              <button id="remove-palette-color" class="icon-button" type="button" aria-label="Remove current color from palette" title="Remove current color from palette">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-minus" /></svg>
+              </button>
+              <button id="reset-palette" class="icon-button" type="button" aria-label="Reset palette to defaults" title="Reset palette to defaults">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-reset" /></svg>
+              </button>
+            </div>
+            <div class="buttons">
+              <button id="fill-all" class="icon-button" type="button" aria-label="Fill all LEDs with paint color" title="Fill all LEDs with paint color">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-fill-all" /></svg>
+              </button>
+              <button id="clear-frame" class="icon-button" type="button" aria-label="Clear current frame" title="Clear current frame" disabled>
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-clear-frame" /></svg>
+              </button>
+            </div>
+            <p class="muted small">
+              Paint or erase by clicking and dragging LEDs. Line and Box drag from one
+              LED to another; Box fills the rectangle between them. Fill clicks a
+              connected area of one color; Text stamps or scrolls message frames.
+              Drawing edits the current frame.
+            </p>
+          </div>
+        </details>
+        <button
+          class="widget-resize"
+          type="button"
+          title="Drag to resize height · double-click to reset"
+          aria-label="Resize height of Drawing"
+        ></button>
+      </section>
+
+      <section class="card widget" data-widget="export">
+        <details open>
+          <summary class="widget-header">
+            <h2>Export</h2>
+            <span
+              class="widget-drag"
+              draggable="true"
+              tabindex="0"
+              role="button"
+              aria-label="Move Export"
+              title="Drag to move · ↑↓ reorder · ←→ change column"
+              >⠿</span
+            >
+          </summary>
+          <div class="widget-body">
+            <div class="buttons">
+              <button id="export-movie" type="button">Movie bundle</button>
+              <button id="export-png" type="button">PNG</button>
+              <button id="export-gif" type="button">GIF</button>
+              <button id="export-video" type="button">Video</button>
+            </div>
+            <p class="muted small">
+              Movie bundle writes <code>frames.rgb</code> + <code>manifest.json</code>.
+              GIF targets the Twinkly app (2 MB limit). Video records the preview.
+            </p>
+          </div>
+        </details>
+        <button
+          class="widget-resize"
+          type="button"
+          title="Drag to resize height · double-click to reset"
+          aria-label="Resize height of Export"
+        ></button>
+      </section>
+
+      <section class="card widget" data-widget="twinkly">
+        <details open>
+          <summary class="widget-header">
+            <h2>Twinkly</h2>
+            <span
+              class="widget-drag"
+              draggable="true"
+              tabindex="0"
+              role="button"
+              aria-label="Move Twinkly"
+              title="Drag to move · ↑↓ reorder · ←→ change column"
+              >⠿</span
+            >
+          </summary>
+          <div class="widget-body twinkly-panel">
+            <label class="field">
+              <span>Controller IP</span>
+              <input
+                id="twinkly-host"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                placeholder="192.168.4.1"
+                spellcheck="false"
+              />
+            </label>
+            <p
+              id="twinkly-status"
+              class="muted small twinkly-status status-message"
+              role="status"
+              aria-live="polite"
+            >
+              Enter the controller IP to check the connection.
+            </p>
+            <p id="twinkly-device" class="muted small twinkly-device" hidden></p>
+            <label class="field">
+              <span>Movie color profile</span>
+              <select
+                id="twinkly-color-profile"
+                title="Movie output color profile"
+              ></select>
+            </label>
+            <details id="manual-profile-details" class="manual-profile-panel">
+              <summary>Manual color tuning</summary>
+              <div class="manual-profile-controls">
+                <label class="manual-profile-row">
+                  <span>Red gamma</span>
+                  <input id="manual-gamma-r-range" type="range" min="0.5" max="3" step="0.01" />
+                  <input id="manual-gamma-r" type="number" min="0.5" max="3" step="0.01" />
+                </label>
+                <label class="manual-profile-row">
+                  <span>Red gain</span>
+                  <input id="manual-gain-r-range" type="range" min="0.1" max="1" step="0.01" />
+                  <input id="manual-gain-r" type="number" min="0.1" max="1" step="0.01" />
+                </label>
+                <label class="manual-profile-row">
+                  <span>Green gamma</span>
+                  <input id="manual-gamma-g-range" type="range" min="0.5" max="3" step="0.01" />
+                  <input id="manual-gamma-g" type="number" min="0.5" max="3" step="0.01" />
+                </label>
+                <label class="manual-profile-row">
+                  <span>Green gain</span>
+                  <input id="manual-gain-g-range" type="range" min="0.1" max="1" step="0.01" />
+                  <input id="manual-gain-g" type="number" min="0.1" max="1" step="0.01" />
+                </label>
+                <label class="manual-profile-row">
+                  <span>Blue gamma</span>
+                  <input id="manual-gamma-b-range" type="range" min="0.5" max="3" step="0.01" />
+                  <input id="manual-gamma-b" type="number" min="0.5" max="3" step="0.01" />
+                </label>
+                <label class="manual-profile-row">
+                  <span>Blue gain</span>
+                  <input id="manual-gain-b-range" type="range" min="0.1" max="1" step="0.01" />
+                  <input id="manual-gain-b" type="number" min="0.1" max="1" step="0.01" />
+                </label>
+              </div>
+              <label class="check">
+                <input id="manual-saturation-weighted" type="checkbox" />
+                <span>Keep neutral greys/whites neutral</span>
+              </label>
+              <div class="buttons">
+                <button id="manual-reset" type="button">Reset values</button>
+                <button id="manual-download" type="button">Export profile</button>
+                <label class="file-button" title="Import color profile JSON">
+                  <span>Import profile</span>
+                  <input id="manual-import" type="file" accept="application/json,.json" />
+                </label>
+              </div>
+              <p id="manual-profile-status" class="muted small manual-profile-status status-message" role="status" aria-live="polite" hidden></p>
+              <div
+                id="manual-profile-preview"
+                class="manual-profile-compare"
+                role="group"
+                aria-label="Validation chart before and after the manual color profile"
+              >
+                <figure class="manual-preview-panel">
+                  <figcaption>Before</figcaption>
+                  <div id="manual-preview-before" class="manual-preview-grid"></div>
+                </figure>
+                <figure class="manual-preview-panel">
+                  <figcaption>After</figcaption>
+                  <div id="manual-preview-after" class="manual-preview-grid"></div>
+                </figure>
+              </div>
+            </details>
+            <div class="buttons">
+              <button id="twinkly-push" type="button" disabled>Push to Twinkly</button>
+            </div>
+          </div>
+        </details>
+        <button
+          class="widget-resize"
+          type="button"
+          title="Drag to resize height · double-click to reset"
+          aria-label="Resize height of Twinkly"
+        ></button>
+      </section>
+
+      <section class="card widget" data-widget="import">
+        <details open>
+          <summary class="widget-header">
+            <h2>Import</h2>
+            <span
+              class="widget-drag"
+              draggable="true"
+              tabindex="0"
+              role="button"
+              aria-label="Move Import"
+              title="Drag to move · ↑↓ reorder · ←→ change column"
+              >⠿</span
+            >
+          </summary>
+          <div class="widget-body">
+            <h2 class="subhead">Image / GIF / video</h2>
+            <label class="field">
+              <span>Image fit</span>
+              <select id="image-fit">
+                <option value="fit">Fit</option>
+                <option value="fill">Fill</option>
+                <option value="stretch">Stretch</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Sampling</span>
+              <select id="image-sample">
+                <option value="bilinear">Geometry-aware (bilinear)</option>
+                <option value="nearest">Nearest LED</option>
+              </select>
+            </label>
+            <div class="buttons">
+              <label class="file-button">
+                <span>Image / GIF</span>
+                <input id="image-file" type="file" accept="image/png,image/jpeg,image/gif" />
+              </label>
+              <label class="file-button">
+                <span>Video (MP4 / WebM, 120 frames)</span>
+                <input id="video-file" type="file" accept="video/mp4,video/webm,.mp4,.webm" />
+              </label>
+            </div>
+          </div>
+        </details>
+        <button
+          class="widget-resize"
+          type="button"
+          title="Drag to resize height · double-click to reset"
+          aria-label="Resize height of Import"
+        ></button>
+      </section>
+
+      <section class="card widget" data-widget="geometry">
+        <details open>
+          <summary class="widget-header">
+            <h2>Geometry</h2>
+            <span id="geometry-header-badge" class="geometry-badge">Built-in</span>
+            <span
+              class="widget-drag"
+              draggable="true"
+              tabindex="0"
+              role="button"
+              aria-label="Move Geometry"
+              title="Drag to move · ↑↓ reorder · ←→ change column"
+              >⠿</span
+            >
+          </summary>
+          <div class="widget-body">
+            <div class="geometry-active">
+              <p class="geometry-active-title">
+                <span class="muted small">Active geometry</span>
+                <strong id="geometry-active-title">Built-in Matrix 480</strong>
+              </p>
+              <p id="geometry-active-meta" class="muted small"></p>
+            </div>
+            <div class="buttons">
+              <label class="file-button">
+                <span>Load layout JSON</span>
+                <input id="layout-file" type="file" accept="application/json,.json" />
+              </label>
+              <button id="twinkly-layout" type="button" disabled title="Load the controller's LED coordinates into the editor">Import from controller</button>
+              <button id="reset-geometry" type="button">Reset to built-in</button>
+              <button id="export-geometry" type="button">Export geometry JSON</button>
+            </div>
+            <p
+              id="geometry-status"
+              class="muted small geometry-status status-message"
+              role="status"
+              aria-live="polite"
+              hidden
+            ></p>
+          </div>
+        </details>
+        <button
+          class="widget-resize"
+          type="button"
+          title="Drag to resize height · double-click to reset"
+          aria-label="Resize height of Geometry"
+        ></button>
+      </section>
+    </main>
+
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>
