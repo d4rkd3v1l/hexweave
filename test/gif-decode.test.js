@@ -521,3 +521,16 @@ test("rejects invalid, truncated and malformed input", () => {
   const tooBig = makeGif({ width: 3000, height: 3000, gct: palette });
   assert.throws(() => decodeGif(tooBig), /8M/);
 });
+
+test("enforces the frame limit while decoding", () => {
+  const palette = [[0, 0, 0], [255, 255, 255]];
+  const bytes = encodeGif({
+    width: 1,
+    height: 1,
+    palette,
+    frames: [Uint8Array.of(0), Uint8Array.of(1)],
+    delayMs: 100,
+  });
+  assert.equal(decodeGif(bytes, { maxFrames: 2 }).frames.length, 2);
+  assert.throws(() => decodeGif(bytes, { maxFrames: 1 }), /more than 1 frames/);
+});

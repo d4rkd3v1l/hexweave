@@ -59,6 +59,8 @@ const VALIDATION_PATCHES = [
   ["Maroon", [128, 0, 0]], ["Mid green", [0, 128, 0]], ["Navy", [0, 0, 128]], ["Grey", [128, 128, 128]],
   ["Olive", [107, 109, 0]], ["Dark green", [0, 90, 20]], ["Brown", [140, 70, 20]], ["Dark grey", [64, 64, 64]],
 ].map(([label, rgb]) => ({ label, rgb }));
+const MAX_IMPORT_IMAGE_PIXELS = 64_000_000;
+const MAX_RASTER_SIDE = 2048;
 const canvas = $("preview");
 const ctx = canvas.getContext("2d");
 const colorInput = $("color");
@@ -189,11 +191,13 @@ let twinklyPushFrames = 0;
 let twinklyPushBytes = 0;
 let twinklyLayoutBusy = false;
 const history = createHistory(50);
+let editRevision = 0;
 let hasUnsavedChanges = false;
 let stripCount = -1;
 let stripGeometry = null;
 let stripActive = -1;
 let stripThumbDirty = false;
+let stripScrollFrame = 0;
 
 try {
   const savedManual = parseManualProfile(localStorage.getItem(CUSTOM_PROFILE_STORAGE_KEY));
@@ -569,7 +573,7 @@ function chooseGeometryForIncoming(incomingGeometry, originLabel) {
 
 function captureSnapshot() {
   return {
-    frames: frames.map((frame) => Uint8ClampedArray.from(frame)),
+    frames: frames.slice(),
     frameIndex,
     fps,
     geometry,
@@ -583,13 +587,19 @@ function syncHistoryButtons() {
 
 function recordHistory() {
   history.push(captureSnapshot());
+  editRevision += 1;
   hasUnsavedChanges = true;
   syncHistoryButtons();
 }
 
 function clearHistory() {
   history.clear();
+  editRevision += 1;
   syncHistoryButtons();
+}
+
+function cloneCurrentFrame() {
+  frames[frameIndex] = Uint8ClampedArray.from(frames[frameIndex]);
 }
 
 function stopInteraction() {
@@ -606,7 +616,8 @@ function restoreSnapshot(snapshot, message) {
     fps = snapshot.fps;
     fpsInput.value = String(fps);
   }
-  frames = snapshot.frames.map((frame) => Uint8ClampedArray.from(frame));
+  frames = snapshot.frames.slice();
+  editRevision += 1;
   invalidateFrameStrip();
   frameIndex = snapshot.frameIndex;
   if (
@@ -734,6 +745,10 @@ function drawThumbnail(index) {
   if (!button || !frames[index]) return;
   const thumb = button.children[0];
   if (!thumb || typeof thumb.getContext !== "function") return;
+  if (thumb.width !== 160 || thumb.height !== 160) {
+    thumb.width = 160;
+    thumb.height = 160;
+  }
   const thumbCtx = thumb.getContext("2d");
   if (!thumbCtx) return;
   const thumbView = computeView(geometry.leds, thumb.width, thumb.height, 12, 0.6);
@@ -743,14 +758,31 @@ function drawThumbnail(index) {
   });
 }
 
+function drawVisibleThumbnails() {
+  if (!frames.length || typeof frameStrip.getBoundingClientRect !== "function") return;
+  const stripRect = frameStrip.getBoundingClientRect();
+  for (let index = 0; index < frameStrip.children.length; index++) {
+    const rect = frameStrip.children[index].getBoundingClientRect();
+    if (
+      rect.right >= stripRect.left &&
+      rect.left <= stripRect.right &&
+      rect.bottom >= stripRect.top &&
+      rect.top <= stripRect.bottom
+    ) {
+      const thumb = frameStrip.children[index].children[0];
+      if (thumb?.width !== 160 || thumb?.height !== 160) drawThumbnail(index);
+    }
+  }
+}
+
 function createThumbButton() {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "frame-thumb";
   button.addEventListener("click", () => setFrameIndex(Number(button.dataset.frameIndex)));
   const thumb = document.createElement("canvas");
-  thumb.width = 160;
-  thumb.height = 160;
+  thumb.width = 1;
+  thumb.height = 1;
   button.append(thumb);
   const number = document.createElement("span");
   number.className = "frame-number";
@@ -775,13 +807,12 @@ function rebuildFrameStrip() {
   for (let index = 0; index < frames.length; index++) {
     const button = createThumbButton();
     frameStrip.append(button);
-    labelThumbButtons(index);
     if (index === frameIndex) button.classList.add("active");
-    drawThumbnail(index);
   }
   labelThumbButtons(0);
   stripActive = frameIndex;
   stripThumbDirty = false;
+  drawVisibleThumbnails();
 }
 
 function insertFrameStripButton(index) {
@@ -831,6 +862,16 @@ function updateFrameStrip() {
     }
   }
 }
+
+frameStrip.addEventListener("scroll", () => {
+  if (stripScrollFrame) return;
+  const run = () => {
+    stripScrollFrame = 0;
+    drawVisibleThumbnails();
+  };
+  if (typeof requestAnimationFrame === "function") stripScrollFrame = requestAnimationFrame(run);
+  else run();
+});
 
 function updatePanel() {
   const frame = frames[frameIndex];
@@ -938,6 +979,7 @@ function select(index) {
 }
 
 function paintLed(index) {
+  cloneCurrentFrame();
   setLed(frames[frameIndex], index, tool === "erase" ? [0, 0, 0] : paintColor);
   render();
 }
@@ -967,6 +1009,7 @@ function stampTextAt(index) {
     return;
   }
   recordHistory();
+  cloneCurrentFrame();
   const painted = drawTextOnFrame(frames[frameIndex], geometry, text, {
     color: paintColor,
     startIndex: index,
@@ -1042,6 +1085,7 @@ canvas.addEventListener("pointerdown", (event) => {
   }
   if (tool === "fill") {
     recordHistory();
+    cloneCurrentFrame();
     fillArea(index);
     return;
   }
@@ -1092,6 +1136,7 @@ canvas.addEventListener("pointerup", (event) => {
     shapeStart = null;
     const end = index ?? start;
     recordHistory();
+    cloneCurrentFrame();
     if (tool === "box") paintBox(start, end);
     else paintLine(start, end);
   }
@@ -1247,6 +1292,7 @@ frameSlider.addEventListener("input", () => {
 
 $("fill-all").addEventListener("click", () => {
   recordHistory();
+  cloneCurrentFrame();
   for (const led of geometry.leds) setLed(frames[frameIndex], led.index, paintColor);
   refresh();
 });
@@ -1262,6 +1308,7 @@ $("paste-frame").addEventListener("click", () => {
     return;
   }
   recordHistory();
+  cloneCurrentFrame();
   frames[frameIndex].set(frameClipboard);
   refresh();
   statusLabel.textContent = `Pasted frame into frame ${frameIndex + 1}.`;
@@ -1308,6 +1355,7 @@ clearFrameButton.addEventListener("click", () => {
     return;
   }
   recordHistory();
+  cloneCurrentFrame();
   frames[frameIndex].fill(0);
   refresh();
   statusLabel.textContent = `Cleared frame ${frameIndex + 1}.`;
@@ -1572,6 +1620,7 @@ async function loadControllerLayout() {
   const host = canonicalIpv4(twinklyHostInput.value);
   if (!host || host !== twinklyHostChecked) return;
   const expectedCount = geometry.leds.length;
+  const revision = editRevision;
   twinklyLayoutBusy = true;
   renderTwinklyUi();
   statusLabel.textContent = `Importing LED layout from Twinkly at ${host}…`;
@@ -1591,6 +1640,9 @@ async function loadControllerLayout() {
       throw new Error(
         `Controller layout has ${nextGeometry.leds.length} LEDs but the editor has ${expectedCount}.`,
       );
+    }
+    if (revision !== editRevision) {
+      throw new Error("Project changed during layout import; import cancelled.");
     }
     twinklyLayoutBusy = false;
     twinklyDevice = data.device ?? twinklyDevice;
@@ -1732,6 +1784,9 @@ $("export-video").addEventListener("click", async () => {
   }
   videoBusy = true;
   let stream = null;
+  const exportFrames = frames.map((frame) => Uint8ClampedArray.from(frame));
+  const exportGeometry = geometry;
+  const exportFps = fps;
   try {
     const exportCanvas = document.createElement("canvas");
     exportCanvas.width = canvas.width;
@@ -1740,7 +1795,7 @@ $("export-video").addEventListener("click", async () => {
       throw new Error("canvas.captureStream is not supported.");
     }
     const exportCtx = exportCanvas.getContext("2d");
-    stream = exportCanvas.captureStream(fps);
+    stream = exportCanvas.captureStream(exportFps);
     const mimeType = chooseRecordingMimeType((type) => MediaRecorder.isTypeSupported?.(type) ?? false);
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
     const chunks = [];
@@ -1751,18 +1806,18 @@ $("export-video").addEventListener("click", async () => {
       recorder.onstop = () => resolve();
       recorder.onerror = (event) => reject(event.error ?? new Error("Video recording failed."));
     });
-    const exportView = computeView(geometry.leds, exportCanvas.width, exportCanvas.height, 56, 1);
+    const exportView = computeView(exportGeometry.leds, exportCanvas.width, exportCanvas.height, 56, 1);
     setPlaying(false);
-    statusLabel.textContent = `Recording ${frames.length} frame(s) at ${fps} fps…`;
+    statusLabel.textContent = `Recording ${exportFrames.length} frame(s) at ${exportFps} fps…`;
     recorder.start();
     try {
       const start = performance.now();
-      for (let index = 0; index < frames.length; index++) {
-        drawScene(exportCtx, geometry, frames[index], null, exportView, {
+      for (let index = 0; index < exportFrames.length; index++) {
+        drawScene(exportCtx, exportGeometry, exportFrames[index], null, exportView, {
           brightness: 1,
           glow: false,
         });
-        const target = start + ((index + 1) * 1000) / fps;
+        const target = start + ((index + 1) * 1000) / exportFps;
         const wait = target - performance.now();
         if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       }
@@ -1774,7 +1829,7 @@ $("export-video").addEventListener("click", async () => {
     const blob = new Blob(chunks, { type: recordedType });
     const extension = recordedType.includes("mp4") ? "mp4" : "webm";
     download(blob, `hexweave-preview.${extension}`, recordedType);
-    statusLabel.textContent = `Exported ${frames.length}-frame ${extension.toUpperCase()} video (${Math.ceil(
+    statusLabel.textContent = `Exported ${exportFrames.length}-frame ${extension.toUpperCase()} video (${Math.ceil(
       blob.size / 1024,
     )} KB).`;
   } catch (error) {
@@ -1788,8 +1843,13 @@ $("export-video").addEventListener("click", async () => {
 layoutFile.addEventListener("change", async () => {
   const file = layoutFile.files[0];
   if (!file) return;
+  const revision = editRevision;
   try {
     const nextGeometry = parseGeometry(JSON.parse(await file.text()));
+    if (revision !== editRevision) {
+      statusLabel.textContent = "Layout load cancelled because the project changed.";
+      return;
+    }
     if (
       !confirmDiscardCurrent(
         `Loading layout ${file.name} will replace the current animation and clear undo history. Continue?`,
@@ -1850,8 +1910,13 @@ $("export-geometry").addEventListener("click", () => {
 animationFile.addEventListener("change", async () => {
   const file = animationFile.files[0];
   if (!file) return;
+  const revision = editRevision;
   try {
     const loaded = parseAnimationJSON(JSON.parse(await file.text()));
+    if (revision !== editRevision) {
+      statusLabel.textContent = "Opening animation cancelled because the project changed.";
+      return;
+    }
     if (
       !confirmDiscardCurrent(
         `Opening ${file.name} will replace the current animation and clear undo history. Continue?`,
@@ -1930,12 +1995,15 @@ function replaceFrames(importedFrames, importedFps = null) {
 imageFile.addEventListener("change", async () => {
   const file = imageFile.files[0];
   if (!file) return;
+  const revision = editRevision;
   try {
     if (file.type === "image/gif" || /\.gif$/i.test(file.name ?? "")) {
-      const decoded = decodeGif(new Uint8Array(await file.arrayBuffer()));
-      if (decoded.frames.length > MAX_FRAMES) {
-        throw new Error(`GIF has more than ${MAX_FRAMES} frames.`);
+      const buffer = await file.arrayBuffer();
+      if (revision !== editRevision) {
+        statusLabel.textContent = "GIF import cancelled because the project changed.";
+        return;
       }
+      const decoded = decodeGif(new Uint8Array(buffer), { maxFrames: MAX_FRAMES });
       const delays = decoded.frames.map((frame) => frame.delayMs).filter((delay) => delay > 0);
       const averageDelay = delays.length
         ? delays.reduce((sum, delay) => sum + delay, 0) / delays.length
@@ -1957,21 +2025,43 @@ imageFile.addEventListener("change", async () => {
     const url = URL.createObjectURL(file);
     try {
       const image = new Image();
-      image.src = url;
-      await image.decode();
+      await new Promise((resolve, reject) => {
+        image.addEventListener("load", resolve, { once: true });
+        image.addEventListener(
+          "error",
+          () => reject(new Error("Could not decode image.")),
+          { once: true },
+        );
+        image.src = url;
+      });
+      if (revision !== editRevision) {
+        statusLabel.textContent = "Image import cancelled because the project changed.";
+        return;
+      }
       const width = image.naturalWidth;
       const height = image.naturalHeight;
       if (!width || !height) throw new Error("Image has no pixels.");
+      if (width * height > MAX_IMPORT_IMAGE_PIXELS) {
+        throw new Error(`Image is too large to import (${width}×${height}).`);
+      }
+      const rasterScale = Math.min(1, MAX_RASTER_SIDE / Math.max(width, height));
+      const rasterWidth = Math.max(1, Math.round(width * rasterScale));
+      const rasterHeight = Math.max(1, Math.round(height * rasterScale));
       const raster = document.createElement("canvas");
-      raster.width = width;
-      raster.height = height;
+      raster.width = rasterWidth;
+      raster.height = rasterHeight;
       const rasterCtx = raster.getContext("2d");
-      rasterCtx.drawImage(image, 0, 0);
-      const pixels = rasterCtx.getImageData(0, 0, width, height);
+      rasterCtx.drawImage(image, 0, 0, rasterWidth, rasterHeight);
+      const pixels = rasterCtx.getImageData(0, 0, rasterWidth, rasterHeight);
       const frame = sampleImageToFrame(
         geometry.leds,
-        { width, height, data: pixels.data },
-        { fit: imageFit.value, sample: imageSample.value },
+        { width: rasterWidth, height: rasterHeight, data: pixels.data },
+        {
+          fit: imageFit.value,
+          sample: imageSample.value,
+          sourceWidth: width,
+          sourceHeight: height,
+        },
       );
       if (!replaceFrames([frame])) return;
       statusLabel.textContent = `Imported ${width}×${height} image (${geometry.leds.length} LEDs).`;
@@ -2013,7 +2103,7 @@ function seekVideo(video, time) {
   });
 }
 
-async function decodeVideoToFrames(file) {
+async function decodeVideoToFrames(file, revision) {
   const importGeometry = geometry;
   const url = URL.createObjectURL(file);
   const video = document.createElement("video");
@@ -2058,7 +2148,7 @@ async function decodeVideoToFrames(file) {
     }
     const requestedFps = Math.min(30, Math.max(1, Number(fpsInput.value) || 10));
     const { fps: sampleFps, times } = videoFrameTimes(duration, requestedFps, {
-      maxFrames: 120,
+      maxFrames: MAX_FRAMES,
     });
     const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
     const width = Math.max(1, Math.round(video.videoWidth * scale));
@@ -2070,9 +2160,11 @@ async function decodeVideoToFrames(file) {
     const importedFrames = [];
     const options = { fit: imageFit.value, sample: imageSample.value };
     for (let index = 0; index < times.length; index++) {
+      if (revision !== editRevision) return null;
       if (index > 0 || times[index] > 0) {
         await seekVideo(video, times[index]);
       }
+      if (revision !== editRevision) return null;
       if (geometry !== importGeometry) {
         throw new Error("Geometry changed during video import; import cancelled.");
       }
@@ -2097,8 +2189,13 @@ async function decodeVideoToFrames(file) {
 videoFile.addEventListener("change", async () => {
   const file = videoFile.files[0];
   if (!file) return;
+  const revision = editRevision;
   try {
-    const decoded = await decodeVideoToFrames(file);
+    const decoded = await decodeVideoToFrames(file, revision);
+    if (!decoded || revision !== editRevision) {
+      statusLabel.textContent = "Video import cancelled because the project changed.";
+      return;
+    }
     if (!replaceFrames(decoded.frames, decoded.fps)) return;
     statusLabel.textContent = `Imported video: ${decoded.frames.length} frame(s) at ${decoded.fps} fps (${geometry.leds.length} LEDs).`;
   } catch (error) {

@@ -77,6 +77,26 @@ test("fill covers the full height and crops a wide image's sides", () => {
   for (const index of [1, 0, 2]) assert.deepEqual(getLed(frame, index), [0, 128, 0]);
 });
 
+test("downscaled rasters keep the source aspect ratio for placement", () => {
+  const rows = [0, 4, 5, 6, 10];
+  const leds = rows.flatMap((y, row) => [led(row * 2, 0, y), led(row * 2 + 1, 10, y)]);
+  const raster = pixelImage(2, 1, () => [255, 255, 255]);
+  const frame = sampleImageToFrame(leds, raster, {
+    fit: "fit",
+    sample: "nearest",
+    background: [0, 0, 0],
+    sourceWidth: 20,
+    sourceHeight: 1,
+  });
+
+  // The 20:1 source is a half-unit-tall band centred at y=5, so only that row is lit.
+  for (let row = 0; row < rows.length; row++) {
+    const expected = rows[row] === 5 ? [255, 255, 255] : [0, 0, 0];
+    assert.deepEqual(getLed(frame, row * 2), expected);
+    assert.deepEqual(getLed(frame, row * 2 + 1), expected);
+  }
+});
+
 test("nearest and bilinear differ across a two-pixel split", () => {
   const leds = [led(0, 0, 0), led(1, 10, 0), led(2, 0, 10), led(3, 10, 10), led(4, 5, 5)];
   const image = pixelImage(2, 1, (x) => (x === 0 ? [0, 0, 0] : [255, 0, 0]));
@@ -156,6 +176,10 @@ test("invalid image, options and LEDs throw concise errors", () => {
   assert.throws(
     () => sampleImageToFrame([led(0, 0, 0)], image, { background: [0, 0] }),
     /background/,
+  );
+  assert.throws(
+    () => sampleImageToFrame([led(0, 0, 0)], image, { sourceWidth: 0 }),
+    /sourceWidth/,
   );
   assert.throws(() => sampleImageToFrame([led(9, 0, 0)], image), /Invalid LED hardware index/);
 });

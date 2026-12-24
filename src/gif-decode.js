@@ -190,7 +190,10 @@ function decodeLzw(minCodeSize, data, pixelCount) {
  *   once). Each `rgba` is a full `width * height * 4` composite. `delayMs` is
  *   the delay in milliseconds (centiseconds * 10); missing delays are 0.
  */
-export function decodeGif(input) {
+export function decodeGif(input, { maxFrames = 600 } = {}) {
+  if (!Number.isInteger(maxFrames) || maxFrames <= 0) {
+    throw new Error("GIF frame limit must be a positive integer");
+  }
   const bytes = toBytes(input);
   const r = createReader(bytes);
 
@@ -217,6 +220,7 @@ export function decodeGif(input) {
 
   const canvas = new Uint8ClampedArray(width * height * 4);
   const frames = [];
+  let workPixels = 0;
   let loop = -1;
   let gce = null;
   let disposal = 0;
@@ -278,8 +282,15 @@ export function decodeGif(input) {
     }
     const imagePixels = imageWidth * imageHeight;
     if (imagePixels > MAX_PIXELS) {
-      throw new Error("GIF image exceeds the 64M pixel limit");
+      throw new Error("GIF image exceeds the 8M pixel limit");
     }
+    if (frames.length >= maxFrames) {
+      throw new Error(`GIF has more than ${maxFrames} frames`);
+    }
+    if (workPixels + imagePixels > MAX_PIXELS) {
+      throw new Error("GIF animation exceeds the 8M pixel frame budget");
+    }
+    workPixels += imagePixels;
 
     const imagePacked = r.byte();
     const lctEntries = imagePacked & 0x80 ? 1 << ((imagePacked & 0x07) + 1) : 0;

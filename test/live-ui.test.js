@@ -50,5 +50,20 @@ test("live page renders an SSE preview and its frame strip", () => {
   });
   source.onmessage?.({ data: JSON.stringify({ type: "preview", hubId: "hub", seq: 1, ...snapshot }) });
   assert.equal(dom.getElement("live-frame-label").textContent.startsWith("Frame 1 / 2"), true);
-  assert.equal(dom.getElement("live-strip").children.length, 2);
+  const strip = dom.getElement("live-strip");
+  assert.equal(strip.children.length, 2);
+  const firstButton = strip.children[0];
+  assert.equal(firstButton.children[0].width, 160);
+
+  const changed = createFrame(480);
+  setLed(changed, 1, [0, 0, 255]);
+  const second = encodeLiveSnapshot({
+    geometry,
+    fps: 10,
+    frames: [changed, createFrame(480)],
+    tool: "render_animation",
+  });
+  source.onmessage?.({ data: JSON.stringify({ type: "preview", hubId: "hub", seq: 2, ...second }) });
+  assert.equal(strip.children[0], firstButton);
+  assert.equal(strip.children[0].children[0].width, 160);
 });

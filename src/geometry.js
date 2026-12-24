@@ -14,7 +14,11 @@ const MATRIX_480_BRANCH_STRINGS = MATRIX_480_COLUMNS / 2;
 // Even/odd physical columns sit on alternating half-pitch Y levels.
 const MATRIX_480_HALF_LEVELS = MATRIX_480_ROWS * 2 - 1;
 
+const pitchCache = new WeakMap();
+
 export function nearestLedPitch(leds) {
+  const cached = pitchCache.get(leds);
+  if (cached !== undefined) return cached;
   if (leds.length < 2) return 1;
   const nearest = [];
   for (let i = 0; i < leds.length; i++) {
@@ -28,7 +32,9 @@ export function nearestLedPitch(leds) {
   }
   if (!nearest.length) return 1;
   nearest.sort((a, b) => a - b);
-  return nearest[Math.floor(nearest.length / 2)] || 1;
+  const pitch = nearest[Math.floor(nearest.length / 2)] || 1;
+  pitchCache.set(leds, pitch);
+  return pitch;
 }
 
 export function geometryBounds(leds) {

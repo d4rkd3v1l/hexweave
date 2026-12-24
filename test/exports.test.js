@@ -23,6 +23,8 @@ test("cell map and raster assign each pixel to its nearest LED", () => {
   };
   const cellMap = buildCellMap(geometry.leds, 2, 2);
   assert.deepEqual([...cellMap], [0, 1, 0, 1]);
+  assert.equal(buildCellMap(geometry.leds, 2, 2), cellMap);
+  assert.notEqual(buildCellMap(geometry.leds, 2, 1), cellMap);
 
   const frame = createFrame(2);
   setLed(frame, 0, [255, 0, 0]);

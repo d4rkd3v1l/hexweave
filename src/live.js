@@ -5,6 +5,7 @@
  * its frames (with one undo step) and acknowledges.
  */
 
+import { geometriesEquivalent } from "./geometry.js";
 import { decodeLiveSnapshot } from "./live-codec.js";
 import { computeView, drawScene } from "./render.js";
 
@@ -35,6 +36,8 @@ let accumulator = 0;
 let savedPath = null;
 let stripCount = -1;
 let stripGeometry = null;
+let stripActive = -1;
+let stripScrollFrame = 0;
 let applyRequestId = 0;
 let pendingApply = 0;
 let busy = false;
@@ -83,6 +86,10 @@ function drawThumbnail(index) {
   if (!button || !frames[index]) return;
   const thumb = button.children[0];
   if (!thumb || typeof thumb.getContext !== "function") return;
+  if (thumb.width !== 160 || thumb.height !== 160) {
+    thumb.width = 160;
+    thumb.height = 160;
+  }
   const thumbCtx = thumb.getContext("2d");
   if (!thumbCtx) return;
   const thumbView = computeView(geometry.leds, thumb.width, thumb.height, 12, 0.6);
@@ -96,6 +103,7 @@ function rebuildStrip() {
   strip.innerHTML = "";
   stripCount = frames.length;
   stripGeometry = geometry;
+  stripActive = -1;
   for (let index = 0; index < frames.length; index++) {
     const button = document.createElement("button");
     button.type = "button";
@@ -103,8 +111,8 @@ function rebuildStrip() {
     button.title = `Frame ${index + 1}`;
     button.setAttribute("aria-label", `Show frame ${index + 1}`);
     const thumb = document.createElement("canvas");
-    thumb.width = 160;
-    thumb.height = 160;
+    thumb.width = 1;
+    thumb.height = 1;
     button.append(thumb);
     const number = document.createElement("span");
     number.className = "frame-number";
@@ -119,7 +127,7 @@ function rebuildStrip() {
   drawVisibleThumbnails();
 }
 
-function drawVisibleThumbnails() {
+function drawVisibleThumbnails(force = false) {
   if (!frames.length || typeof strip.getBoundingClientRect !== "function") return;
   const stripRect = strip.getBoundingClientRect();
   for (let index = 0; index < strip.children.length; index++) {
@@ -130,25 +138,39 @@ function drawVisibleThumbnails() {
       rect.bottom >= stripRect.top &&
       rect.top <= stripRect.bottom
     ) {
-      drawThumbnail(index);
+      const thumb = strip.children[index].children[0];
+      if (force || thumb?.width !== 160 || thumb?.height !== 160) drawThumbnail(index);
     }
   }
 }
 
 function renderStrip() {
-  if (stripCount !== frames.length || stripGeometry !== geometry) {
+  if (
+    stripCount !== frames.length ||
+    !geometriesEquivalent(stripGeometry, geometry)
+  ) {
     rebuildStrip();
     thumbsDirty = false;
   } else if (thumbsDirty) {
-    drawVisibleThumbnails();
+    for (const button of strip.children) {
+      const thumb = button.children[0];
+      if (thumb) {
+        thumb.width = 1;
+        thumb.height = 1;
+      }
+    }
+    drawVisibleThumbnails(true);
     drawThumbnail(frameIndex);
     thumbsDirty = false;
   }
-  for (let index = 0; index < strip.children.length; index++) {
-    const button = strip.children[index];
-    const active = index === frameIndex;
-    button.classList[active ? "add" : "remove"]("active");
-    button.setAttribute("aria-current", active ? "true" : "false");
+  if (stripActive !== frameIndex) {
+    const previous = strip.children[stripActive];
+    previous?.classList.remove("active");
+    previous?.setAttribute("aria-current", "false");
+    const next = strip.children[frameIndex];
+    next?.classList.add("active");
+    next?.setAttribute("aria-current", "true");
+    stripActive = frameIndex;
   }
 }
 
@@ -354,7 +376,13 @@ function startEventSource() {
 }
 
 strip.addEventListener("scroll", () => {
-  if (!thumbsDirty) drawVisibleThumbnails();
+  if (thumbsDirty || stripScrollFrame) return;
+  const run = () => {
+    stripScrollFrame = 0;
+    drawVisibleThumbnails();
+  };
+  if (typeof requestAnimationFrame === "function") stripScrollFrame = requestAnimationFrame(run);
+  else run();
 });
 
 playButton.addEventListener("click", () => setPlaying(!playing));

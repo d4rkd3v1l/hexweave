@@ -18,13 +18,21 @@ const EPSILON = 1e-9;
  * @param {"fit"|"fill"|"stretch"} [options.fit="fit"] how the image is placed in the LED bounds
  * @param {"nearest"|"bilinear"} [options.sample="bilinear"] pixel interpolation
  * @param {[number,number,number]} [options.background=[0,0,0]] color outside the image (fit letterbox) and behind transparency
+ * @param {number} [options.sourceWidth] original image width when `image` is a downscaled raster
+ * @param {number} [options.sourceHeight] original image height when `image` is a downscaled raster
  * @returns {Uint8ClampedArray} frame indexed by hardware index (leds.length*3)
  */
 export function sampleImageToFrame(leds, image, options = {}) {
   if (!Array.isArray(leds)) {
     throw new Error("leds must be an array.");
   }
-  const { fit = "fit", sample = "bilinear", background = [0, 0, 0] } = options ?? {};
+  const {
+    fit = "fit",
+    sample = "bilinear",
+    background = [0, 0, 0],
+    sourceWidth,
+    sourceHeight,
+  } = options ?? {};
   if (!FIT_MODES.has(fit)) {
     throw new Error(`Invalid fit mode: ${fit}`);
   }
@@ -47,6 +55,17 @@ export function sampleImageToFrame(leds, image, options = {}) {
     throw new Error("image.data length must equal width * height * 4.");
   }
 
+  const layoutWidth = sourceWidth === undefined ? width : sourceWidth;
+  const layoutHeight = sourceHeight === undefined ? height : sourceHeight;
+  if (
+    !Number.isInteger(layoutWidth) ||
+    layoutWidth <= 0 ||
+    !Number.isInteger(layoutHeight) ||
+    layoutHeight <= 0
+  ) {
+    throw new Error("sourceWidth and sourceHeight must be positive integers.");
+  }
+
   const frame = createFrame(leds.length);
   if (leds.length === 0) return frame;
 
@@ -60,8 +79,8 @@ export function sampleImageToFrame(leds, image, options = {}) {
     drawnHeight = boundsHeight;
   } else {
     // A zero-sized bounds axis does not constrain the aspect ratio.
-    const widthRatio = boundsWidth > 0 ? boundsWidth / width : null;
-    const heightRatio = boundsHeight > 0 ? boundsHeight / height : null;
+    const widthRatio = boundsWidth > 0 ? boundsWidth / layoutWidth : null;
+    const heightRatio = boundsHeight > 0 ? boundsHeight / layoutHeight : null;
     let scale;
     if (fit === "fit") {
       scale = Math.min(widthRatio ?? Infinity, heightRatio ?? Infinity);
@@ -69,8 +88,8 @@ export function sampleImageToFrame(leds, image, options = {}) {
       scale = Math.max(widthRatio ?? -Infinity, heightRatio ?? -Infinity);
     }
     if (!Number.isFinite(scale)) scale = 0;
-    drawnWidth = width * scale;
-    drawnHeight = height * scale;
+    drawnWidth = layoutWidth * scale;
+    drawnHeight = layoutHeight * scale;
   }
   const left = minX + (boundsWidth - drawnWidth) / 2;
   const top = minY + (boundsHeight - drawnHeight) / 2;

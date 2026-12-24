@@ -73,7 +73,7 @@ function parseColor(value, label = "color") {
   if (value === undefined || value === null) return [255, 255, 255];
   if (typeof value === "string") {
     const text = value.trim().toLowerCase();
-    if (COLOR_NAMES[text]) return [...COLOR_NAMES[text]];
+    if (Object.hasOwn(COLOR_NAMES, text)) return [...COLOR_NAMES[text]];
     const six = /^#([0-9a-f]{6})$/.exec(text);
     if (six) {
       const hex = six[1];
@@ -239,6 +239,10 @@ function requireLedIndex(value, label, leds) {
 function applyDrawCommand(frame, command, geometry, leds, cached) {
   if (!command || typeof command !== "object") throw new Error("Each draw command must be an object.");
   const type = command.type;
+  if (type === "clear") {
+    frame.fill(0);
+    return;
+  }
   const color = parseColor(command.color, `${type || "command"} color`);
   if (type === "pixel") {
     setLed(frame, requireLedIndex(command.index, "index", leds), color);
@@ -266,8 +270,6 @@ function applyDrawCommand(frame, command, geometry, leds, cached) {
     for (const led of leds) {
       if (Math.hypot(led.x - center.x, led.y - center.y) <= limit) setLed(frame, led.index, color);
     }
-  } else if (type === "clear") {
-    frame.fill(0);
   } else {
     throw new Error(`Unknown draw command type: ${type}.`);
   }
@@ -335,12 +337,21 @@ export function createToolkit({
   let nextProbeAt = 0;
   let failedProbeCount = 0;
 
+  async function discardBody(response) {
+    try {
+      await response?.body?.cancel?.();
+    } catch {
+      // The response is already closed or has no cancellable body.
+    }
+  }
+
   async function probeEditor(base) {
     try {
       const response = await fetch(`${base}/api/state`, {
         method: "GET",
         signal: AbortSignal.timeout(350),
       });
+      await discardBody(response);
       return response.ok;
     } catch {
       return false;
@@ -378,7 +389,11 @@ export function createToolkit({
           body: JSON.stringify(event),
           signal: AbortSignal.timeout(LIVE_TIMEOUT_MS),
         });
-        if (response.ok) return { ok: true, url: base };
+        if (response.ok) {
+          await discardBody(response);
+          return { ok: true, url: base };
+        }
+        await discardBody(response);
         lastError = `Live preview request to ${base} failed (HTTP ${response.status}).`;
         activeEditorUrl = null;
         nextProbeAt = 0;
@@ -483,7 +498,18 @@ The call writes a native JSON file to the output folder and publishes one final 
       fs.mkdirSync(outputDir, { recursive: true });
       const filePath = path.join(outputDir, filename);
       const json = JSON.stringify(payload, null, 2);
-      fs.writeFileSync(filePath, json, "utf8");
+      const temporaryPath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+      try {
+        fs.writeFileSync(temporaryPath, json, "utf8");
+        fs.renameSync(temporaryPath, filePath);
+      } catch (error) {
+        try {
+          fs.unlinkSync(temporaryPath);
+        } catch {
+          // The temporary file may not exist if the write failed before creating it.
+        }
+        throw error;
+      }
       return {
         path: filePath,
         fps,

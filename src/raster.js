@@ -14,7 +14,17 @@ export function fitRasterSize(leds, maxSize) {
   return { width, height };
 }
 
+const cellMapCache = new WeakMap();
+
 export function buildCellMap(leds, width, height) {
+  let cachedBySize = cellMapCache.get(leds);
+  if (!cachedBySize) {
+    cachedBySize = new Map();
+    cellMapCache.set(leds, cachedBySize);
+  }
+  const cacheKey = `${width}x${height}`;
+  const cached = cachedBySize.get(cacheKey);
+  if (cached) return cached;
   const bounds = geometryBounds(leds);
   const cellMap = new Int32Array(width * height);
   for (let py = 0; py < height; py++) {
@@ -33,6 +43,7 @@ export function buildCellMap(leds, width, height) {
       cellMap[py * width + px] = nearest.index;
     }
   }
+  cachedBySize.set(cacheKey, cellMap);
   return cellMap;
 }
 

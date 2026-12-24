@@ -155,6 +155,8 @@ with **Import from controller** overrides it (undoable).
 
 - Source images are decoded by the browser (canvas) or the built-in GIF decoder
   and sampled at each LED's physical coordinates with `src/sampling.js`.
+  GIFs are capped at 600 frames and 8M decoded image pixels; large browser
+  images are reduced to a 2048 px raster before sampling.
 - Fit modes: `fit` (letterbox), `fill` (crop), `stretch`; sampling modes:
   geometry-aware bilinear or nearest LED. Transparent pixels composite over
   black (`[0, 0, 0]`).
@@ -166,11 +168,12 @@ with **Import from controller** overrides it (undoable).
 ## Video import and export
 
 - **Import:** MP4/WebM files are decoded by a browser `<video>` element and
-  sampled at evenly spaced times (up to 120 frames; the sampling fps is lowered
-  for long videos so the frame cap holds). Each seeked frame is drawn to a
-  scaled canvas (longest side ≤ 640 px) and sampled through the same
-  geometry-aware path as images, then replace the timeline frames. Browser codec
-  support controls which containers decode; seeking accuracy is browser-defined.
+  sampled at evenly spaced times (up to 600 frames; the sampling fps is lowered
+  for long videos down to the 0.5 fps animation minimum, and longer videos are
+  rejected rather than sped up). Each seeked frame is drawn to a scaled canvas
+  (longest side ≤ 640 px) and sampled through the same geometry-aware path as
+  images, then replace the timeline frames. Browser codec support controls which
+  containers decode; seeking accuracy is browser-defined.
 - **Export:** the preview is drawn to an offscreen canvas at 900×900 and
   recorded in real time with `MediaRecorder` from `canvas.captureStream(fps)`.
   Preferred MIME types are `video/webm;codecs=vp9`, `video/webm;codecs=vp8`,

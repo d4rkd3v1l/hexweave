@@ -125,10 +125,16 @@ export function ledsInBox(geometry, startIndex, endIndex) {
 }
 
 /** Neighbors are LEDs within 1.2x the median nearest-neighbor distance. */
+const adjacencyCache = new WeakMap();
 function buildAdjacency(leds) {
+  const cached = adjacencyCache.get(leds);
+  if (cached) return cached;
   const count = leds.length;
   const adjacency = Array.from({ length: count }, () => []);
-  if (count < 2) return adjacency;
+  if (count < 2) {
+    adjacencyCache.set(leds, adjacency);
+    return adjacency;
+  }
 
   const nearest = [];
   for (let i = 0; i < count; i++) {
@@ -142,7 +148,10 @@ function buildAdjacency(leds) {
     }
     if (Number.isFinite(best)) nearest.push(best);
   }
-  if (!nearest.length) return adjacency;
+  if (!nearest.length) {
+    adjacencyCache.set(leds, adjacency);
+    return adjacency;
+  }
 
   nearest.sort((a, b) => a - b);
   const median = nearest[Math.floor(nearest.length / 2)];
@@ -155,6 +164,7 @@ function buildAdjacency(leds) {
       }
     }
   }
+  adjacencyCache.set(leds, adjacency);
   return adjacency;
 }
 
